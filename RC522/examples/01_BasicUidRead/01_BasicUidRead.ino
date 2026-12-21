@@ -8,6 +8,10 @@
 #include <RC522.h>
 #include <SPI.h>
 
+// Neu dang gan them module RC522 thu 2 chung bus SPI, khai bao chan CS/SDA cua no
+// de keo HIGH (tranh tranh chap MISO). Dat -1 neu chi gan 1 module.
+constexpr int PIN_OTHER_CS = 47;
+
 RC522Hardware rfid;
 
 void setup() {
@@ -24,6 +28,7 @@ void setup() {
 
   RC522HardwareConfig cfg;
   cfg.pins = RC522PinConfig::esp32s3Default();
+  cfg.pins.csPin = 3; 
   // cfg.pins = pins_config;
   // cfg.pins.rstPin = -1; 
   cfg.spi = &SPI;
@@ -31,6 +36,12 @@ void setup() {
   cfg.rxGain = RC522RxGain::Gain33dB;
   cfg.uppercaseHex = true;
   cfg.uidSeparator = '\0';
+
+  // Keo HIGH chan CS cua module thu 2 (neu co) truoc khi khoi tao bus SPI
+  if (PIN_OTHER_CS >= 0) {
+    pinMode(PIN_OTHER_CS, OUTPUT);
+    digitalWrite(PIN_OTHER_CS, HIGH);
+  }
 
   const RC522Error err = rfid.begin(cfg);
   if (err != RC522Error::Ok) {
