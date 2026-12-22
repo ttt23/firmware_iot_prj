@@ -154,6 +154,8 @@ bool postBackendServer(GateAction action,
   http.addHeader("Content-Type", "image/jpeg");
   http.addHeader("Connection", "close");
 
+  LOG_I("HTTP", "Bat dau POST %s (%u bytes)", url, static_cast<unsigned>(jpgLen));
+
   const int status = http.POST(const_cast<uint8_t*>(jpgData), jpgLen);
   outResp.status = status;
 

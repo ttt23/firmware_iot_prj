@@ -3,9 +3,11 @@
 #include <freertos/task.h>
 #include "CameraModule.h"
 #include "Config.h"
+#include "FeedbackModule.h"
 #include "GateTask.h"
 #include "Logger.h"
 #include "NetworkApi.h"
+#include "ServoModule.h"
 #include "SharedState.h"
 #include "SpotTask.h"
 
@@ -23,9 +25,11 @@ void setup() {
     return;
   }
 
+  initFeedback();
   initSpots();
   initRfid();
   initCamera();
+  initServo();
   initWiFi();
 
   if (xTaskCreatePinnedToCore(
@@ -47,6 +51,7 @@ void setup() {
 
   LOG_I("SYS", "Da khoi chay 4 task tren Core %d: rfidScanTask, spotTask, gateInTask, gateOutTask",
         static_cast<int>(APP_TASK_CORE));
+  playFeedback(FeedbackPattern::BootReady);
 }
 
 void loop() {

@@ -9,9 +9,11 @@
 #include <freertos/task.h>
 #include "CameraModule.h"
 #include "Config.h"
+#include "FeedbackModule.h"
 #include "Logger.h"
 #include "NetworkApi.h"
 #include "RC522.h"
+#include "ServoModule.h"
 #include "SharedState.h"
 
 namespace {
@@ -123,9 +125,9 @@ void gateInTask(void* pvParameters) {
             static_cast<unsigned>(ev.uid.size),
             rc522PiccTypeToString(ev.uid.piccType),
             static_cast<unsigned long>(ev.timestampMs));
+      playFeedback(FeedbackPattern::CardTapped);
 
-      // TODO (Tuong lai):
-      // 3. Mo servo cong vao / cap nhat LCD
+      // TODO (Tuong lai): cap nhat LCD
       OV7670Image img;
       bool validImg = capturePhoto(img);
       if (validImg) {
@@ -135,19 +137,25 @@ void gateInTask(void* pvParameters) {
             bool ok = postBackendServer(action, ev.uid.hex, img.data, img.len, beRes);
             if (!ok) {
               LOG_E("IN", "Gui den server that bai co the do loi wifi, tham so, timeout");
+              playFeedback(FeedbackPattern::Fail);
             } else if (beRes.status >= 200 && beRes.status < 300) {
               LOG_I("IN", "Server da ghi nhan xe vao he thong");
               --emptySlots;
+              playFeedback(FeedbackPattern::Success);
+              openGateBarrier("XE VAO");
             } else {
               LOG_W("IN", "Server phan hoi khong hop le, ma loi: %s", beRes.code);
+              playFeedback(FeedbackPattern::Fail);
             }
           } else {
             LOG_W("IN", "Bai da day, tu choi xe vao");
+            playFeedback(FeedbackPattern::Fail);
           }
           xSemaphoreGive(slotMutex);
         }
       } else {
         LOG_E("IN", "Anh chup khong hop le kiem tra camera");
+        playFeedback(FeedbackPattern::Fail);
       }
     }
     vTaskDelay(pdMS_TO_TICKS(5));
@@ -165,9 +173,9 @@ void gateOutTask(void* pvParameters) {
             static_cast<unsigned>(ev.uid.size),
             rc522PiccTypeToString(ev.uid.piccType),
             static_cast<unsigned long>(ev.timestampMs));
+      playFeedback(FeedbackPattern::CardTapped);
 
-      // TODO (Tuong lai):
-      // 3. Mo servo cong ra / cap nhat LCD
+      // TODO (Tuong lai): cap nhat LCD
       OV7670Image img;
       bool validImg = capturePhoto(img);
       if (validImg) {
@@ -175,6 +183,7 @@ void gateOutTask(void* pvParameters) {
         bool ok = postBackendServer(action, ev.uid.hex, img.data, img.len, beRes);
         if (!ok) {
           LOG_E("OUT", "Gui den server that bai co the do loi wifi, tham so, timeout");
+          playFeedback(FeedbackPattern::Fail);
         } else if (beRes.status >= 200 && beRes.status < 300) {
           LOG_I("OUT", "Server da xoa xe khoi he thong");
           if (xSemaphoreTake(slotMutex, portMAX_DELAY) == pdTRUE) {
@@ -183,11 +192,15 @@ void gateOutTask(void* pvParameters) {
             }
             xSemaphoreGive(slotMutex);
           }
+          playFeedback(FeedbackPattern::Success);
+          openGateBarrier("XE RA");
         } else {
           LOG_W("OUT", "Server phan hoi khong hop le, ma loi: %s", beRes.code);
+          playFeedback(FeedbackPattern::Fail);
         }
       } else {
         LOG_E("OUT", "Anh chup khong hop le kiem tra camera");
+        playFeedback(FeedbackPattern::Fail);
       }
     }
     vTaskDelay(pdMS_TO_TICKS(5));

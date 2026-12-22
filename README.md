@@ -72,6 +72,8 @@ Toàn bộ các chân đang dùng trong `smart_parking/` **không bị xung đ�
 | **RC522** | `SCK` / `MOSI` / `MISO` | `GPIO 18` / `GPIO 21` / `GPIO 42` | Bus SPI dùng chung 2 đầu đọc |
 | **RC522** | `RST` (dùng chung) | `GPIO 48` | Hard-reset 1 lần chung |
 | **RC522** | `CS` (`IN` / `OUT`) | `GPIO 47` / `GPIO 3` | Kéo HIGH trước khi mở SPI |
+| **Active Buzzer + LED** | Điều khiển chung (Active High) | `GPIO 46` | Mắc song song qua Transistor NPN (rút dây Buzzer khi demo im lặng) |
+| **Servo (SG90/MG90S)** | `Signal` (PWM 50 Hz) | `GPIO 40` | Nguồn ngoài 5V, bắt buộc chung GND; `LEDC_TIMER_1/CH_2` |
 
 ---
 
@@ -85,9 +87,11 @@ firmware/smart_parking/
 ├── Logger.h            # Logger an toàn đa task (FreeRTOS mutex)
 ├── SharedState.h/.cpp  # Queue (gateInQueue, gateOutQueue), Mutex (cameraMutex, slotMutex), emptySlots
 ├── NetworkApi.h/.cpp   # initWiFi(), postBackendServer() (/sessions/in|out), postSpotState() (/spots/{id}/in|out)
-├── CameraModule.h/.cpp # initCamera(), capturePhoto()
-├── SpotTask.h/.cpp     # initSpots(), spotTask (HC-SR04 round-robin + retry hàng chờ đồng bộ)
-└── GateTask.h/.cpp     # initRfid(), rfidScanTask, gateInTask, gateOutTask
+├── CameraModule.h/.cpp   # initCamera(), capturePhoto()
+├── FeedbackModule.h/.cpp # initFeedback(), playFeedback() (Buzzer + LED non-blocking qua esp_timer)
+├── ServoModule.h/.cpp    # initServo(), openGateBarrier(), closeGateBarrierNow() (LEDC_TIMER_1/CH_2)
+├── SpotTask.h/.cpp       # initSpots(), spotTask (HC-SR04 round-robin + retry hàng chờ đồng bộ)
+└── GateTask.h/.cpp       # initRfid(), rfidScanTask, gateInTask, gateOutTask
 ```
 
 ### Các task FreeRTOS (Core 1)
