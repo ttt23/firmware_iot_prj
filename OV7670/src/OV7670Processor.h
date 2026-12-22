@@ -31,6 +31,14 @@ class OV7670Processor {
   uint8_t *workBuffer() { return workBuf_; }
   size_t workBufferSize() const { return workBufSize_; }
 
+  bool ensureRotateBuffer(size_t size);
+  uint8_t *rotateBuffer() { return rotateBuf_; }
+  size_t rotateBufferSize() const { return rotateBufSize_; }
+
+  bool rotateFrame(const uint8_t *src, size_t srcLen, uint16_t width, uint16_t height,
+                   pixformat_t fmt, OV7670Rotation rotation,
+                   uint16_t *outWidth, uint16_t *outHeight);
+
   bool ensureDenoiseBuffers(size_t pixels);
   uint8_t *denoiseOutputBuffer() { return outBuf_; }
 
@@ -58,6 +66,9 @@ class OV7670Processor {
  private:
   uint8_t *workBuf_ = nullptr;
   size_t workBufSize_ = 0;
+
+  uint8_t *rotateBuf_ = nullptr;
+  size_t rotateBufSize_ = 0;
 
   uint16_t *accBuf_ = nullptr;
   uint8_t *cntBuf_ = nullptr;

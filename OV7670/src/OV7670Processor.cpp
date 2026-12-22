@@ -62,6 +62,12 @@ void OV7670Processor::releaseBuffers() {
   }
   workBufSize_ = 0;
 
+  if (rotateBuf_ != nullptr) {
+    free(rotateBuf_);
+    rotateBuf_ = nullptr;
+  }
+  rotateBufSize_ = 0;
+
   if (accBuf_ != nullptr) {
     free(accBuf_);
     accBuf_ = nullptr;
@@ -88,6 +94,146 @@ bool OV7670Processor::ensureWorkBuffer(size_t size) {
   workBuf_ = allocImageMem(size);
   workBufSize_ = (workBuf_ != nullptr) ? size : 0;
   return workBuf_ != nullptr;
+}
+
+bool OV7670Processor::ensureRotateBuffer(size_t size) {
+  if (size == 0) {
+    return false;
+  }
+  if (rotateBuf_ != nullptr && rotateBufSize_ >= size) {
+    return true;
+  }
+  free(rotateBuf_);
+  rotateBuf_ = allocImageMem(size);
+  rotateBufSize_ = (rotateBuf_ != nullptr) ? size : 0;
+  return rotateBuf_ != nullptr;
+}
+
+bool OV7670Processor::rotateFrame(const uint8_t *src, size_t srcLen, uint16_t width, uint16_t height,
+                                  pixformat_t fmt, OV7670Rotation rotation,
+                                  uint16_t *outWidth, uint16_t *outHeight) {
+  if (src == nullptr || outWidth == nullptr || outHeight == nullptr || width == 0 || height == 0) {
+    return false;
+  }
+  if (rotation == OV7670Rotation::Rot0) {
+    *outWidth = width;
+    *outHeight = height;
+    return true;
+  }
+
+  size_t bpp = 0;
+  switch (fmt) {
+    case PIXFORMAT_YUV422:
+    case PIXFORMAT_RGB565:
+      bpp = 2;
+      break;
+    case PIXFORMAT_RGB888:
+      bpp = 3;
+      break;
+    case PIXFORMAT_GRAYSCALE:
+      bpp = 1;
+      break;
+    default:
+      return false;
+  }
+
+  const size_t required = static_cast<size_t>(width) * height * bpp;
+  if (srcLen < required || !ensureRotateBuffer(required)) {
+    return false;
+  }
+
+  const bool swapDims = (rotation == OV7670Rotation::Rot90 || rotation == OV7670Rotation::Rot270);
+  const uint16_t dstW = swapDims ? height : width;
+  const uint16_t dstH = swapDims ? width : height;
+
+  if (fmt == PIXFORMAT_YUV422) {
+    if ((width & 1U) != 0 || (dstW & 1U) != 0) {
+      return false;
+    }
+    const size_t srcRowBytes = static_cast<size_t>(width) * 2U;
+    const size_t dstRowBytes = static_cast<size_t>(dstW) * 2U;
+
+    if (rotation == OV7670Rotation::Rot270) {
+      // Xoay trai 90 do (CCW): dst(dstX, dstY) = src(width - 1 - dstY, dstX)
+      for (uint16_t dstY = 0; dstY < dstH; ++dstY) {
+        const uint16_t sx = static_cast<uint16_t>(width - 1U - dstY);
+        const size_t colPairOff = static_cast<size_t>(sx & ~1U) * 2U;
+        const size_t yOff = (sx & 1U) ? 2U : 0U;
+        uint8_t *d = rotateBuf_ + static_cast<size_t>(dstY) * dstRowBytes;
+        for (uint16_t dstX = 0; dstX < dstW; dstX += 2U) {
+          const uint8_t *p0 = src + static_cast<size_t>(dstX) * srcRowBytes + colPairOff;
+          const uint8_t *p1 = p0 + srcRowBytes;
+          d[0] = p0[yOff];
+          d[1] = static_cast<uint8_t>((static_cast<uint16_t>(p0[1]) + p1[1]) >> 1);
+          d[2] = p1[yOff];
+          d[3] = static_cast<uint8_t>((static_cast<uint16_t>(p0[3]) + p1[3]) >> 1);
+          d += 4;
+        }
+      }
+    } else if (rotation == OV7670Rotation::Rot90) {
+      // Xoay phai 90 do (CW): dst(dstX, dstY) = src(dstY, height - 1 - dstX)
+      for (uint16_t dstY = 0; dstY < dstH; ++dstY) {
+        const uint16_t sx = dstY;
+        const size_t colPairOff = static_cast<size_t>(sx & ~1U) * 2U;
+        const size_t yOff = (sx & 1U) ? 2U : 0U;
+        uint8_t *d = rotateBuf_ + static_cast<size_t>(dstY) * dstRowBytes;
+        for (uint16_t dstX = 0; dstX < dstW; dstX += 2U) {
+          const uint16_t sy0 = static_cast<uint16_t>(height - 1U - dstX);
+          const uint8_t *p0 = src + static_cast<size_t>(sy0) * srcRowBytes + colPairOff;
+          const uint8_t *p1 = p0 - srcRowBytes;
+          d[0] = p0[yOff];
+          d[1] = static_cast<uint8_t>((static_cast<uint16_t>(p0[1]) + p1[1]) >> 1);
+          d[2] = p1[yOff];
+          d[3] = static_cast<uint8_t>((static_cast<uint16_t>(p0[3]) + p1[3]) >> 1);
+          d += 4;
+        }
+      }
+    } else {
+      // Rot180: dst(dstX, dstY) = src(width - 1 - dstX, height - 1 - dstY)
+      for (uint16_t dstY = 0; dstY < dstH; ++dstY) {
+        const uint8_t *srcRow = src + static_cast<size_t>(height - 1U - dstY) * srcRowBytes;
+        uint8_t *d = rotateBuf_ + static_cast<size_t>(dstY) * dstRowBytes;
+        for (uint16_t dstX = 0; dstX < dstW; dstX += 2U) {
+          const uint8_t *p = srcRow + static_cast<size_t>(width - 2U - dstX) * 2U;
+          d[0] = p[2];
+          d[1] = p[1];
+          d[2] = p[0];
+          d[3] = p[3];
+          d += 4;
+        }
+      }
+    }
+  } else {
+    const size_t srcRowBytes = static_cast<size_t>(width) * bpp;
+    const size_t dstRowBytes = static_cast<size_t>(dstW) * bpp;
+
+    for (uint16_t dstY = 0; dstY < dstH; ++dstY) {
+      uint8_t *d = rotateBuf_ + static_cast<size_t>(dstY) * dstRowBytes;
+      for (uint16_t dstX = 0; dstX < dstW; ++dstX) {
+        uint16_t sx = 0;
+        uint16_t sy = 0;
+        if (rotation == OV7670Rotation::Rot270) {
+          sx = static_cast<uint16_t>(width - 1U - dstY);
+          sy = dstX;
+        } else if (rotation == OV7670Rotation::Rot90) {
+          sx = dstY;
+          sy = static_cast<uint16_t>(height - 1U - dstX);
+        } else {
+          sx = static_cast<uint16_t>(width - 1U - dstX);
+          sy = static_cast<uint16_t>(height - 1U - dstY);
+        }
+        const uint8_t *p = src + static_cast<size_t>(sy) * srcRowBytes + static_cast<size_t>(sx) * bpp;
+        for (size_t k = 0; k < bpp; ++k) {
+          d[k] = p[k];
+        }
+        d += bpp;
+      }
+    }
+  }
+
+  *outWidth = dstW;
+  *outHeight = dstH;
+  return true;
 }
 
 bool OV7670Processor::ensureDenoiseBuffers(size_t pixels) {

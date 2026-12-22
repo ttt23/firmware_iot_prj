@@ -62,6 +62,8 @@ class OV7670Camera {
   OV7670Error setMainsFrequency(bool is50Hz);
   OV7670Error setUvSwap(bool enable);
   OV7670Error setMirrorFlip(bool hmirror, bool vflip);
+  OV7670Error setRotation(OV7670Rotation rotation);
+  OV7670Rotation getRotation() const { return config_.tuning.rotation; }
   OV7670Error setBrightness(int8_t level);
   OV7670Error setContrast(int8_t level);
   OV7670Error setSaturation(int8_t level);

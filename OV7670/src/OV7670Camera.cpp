@@ -648,6 +648,20 @@ OV7670Error OV7670Camera::captureProcessed_(
   const uint32_t encStart = millis();
   bool encoded = false;
 
+  if (config_.tuning.rotation != OV7670Rotation::Rot0) {
+    uint16_t rotW = imgWidth;
+    uint16_t rotH = imgHeight;
+    if (!processor_.rotateFrame(srcBuf, srcLen, imgWidth, imgHeight, srcFmt,
+                                config_.tuning.rotation, &rotW, &rotH)) {
+      lastError_ = OV7670Error::OutOfMemory;
+      ++failedCount_;
+      return lastError_;
+    }
+    srcBuf = processor_.rotateBuffer();
+    imgWidth = rotW;
+    imgHeight = rotH;
+  }
+
   if (targetFormat == OV7670ImageFormat::Jpeg) {
     encoded = OV7670Processor::encodeJpeg(srcBuf, srcLen, imgWidth, imgHeight, srcFmt, quality,
                                           &encodedBuf, &encodedLen);
@@ -835,6 +849,16 @@ OV7670Error OV7670Camera::setMirrorFlip(bool hmirror, bool vflip) {
     ov7670::sccb::update(sccbAddr_, ov7670::reg::MVFP,
                          ov7670::reg::MVFP_MIRROR_BIT | ov7670::reg::MVFP_VFLIP_BIT, val);
   }
+  lastError_ = OV7670Error::Ok;
+  return lastError_;
+}
+
+OV7670Error OV7670Camera::setRotation(OV7670Rotation rotation) {
+  if (static_cast<uint8_t>(rotation) > static_cast<uint8_t>(OV7670Rotation::Rot270)) {
+    lastError_ = OV7670Error::InvalidArgument;
+    return lastError_;
+  }
+  config_.tuning.rotation = rotation;
   lastError_ = OV7670Error::Ok;
   return lastError_;
 }

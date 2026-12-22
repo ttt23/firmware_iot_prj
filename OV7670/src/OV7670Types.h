@@ -39,6 +39,13 @@ enum class OV7670ImageFormat : uint8_t {
   Raw
 };
 
+enum class OV7670Rotation : uint8_t {
+  Rot0   = 0,  // Khong xoay (mac dinh)
+  Rot90  = 1,  // Xoay phai 90 do (CW)
+  Rot180 = 2,  // Xoay 180 do
+  Rot270 = 3,  // Xoay trai 90 do (CCW)
+};
+
 /**
  * @brief Pin and shared-peripheral configuration for ESP32-S3 LCD_CAM + OV7670.
  *
@@ -89,6 +96,7 @@ struct OV7670TuningConfig {
   bool uvSwap = false;              // COM13 bit0: false=YUYV (default), true=YVYU
   bool hmirror = false;
   bool vflip = false;
+  OV7670Rotation rotation = OV7670Rotation::Rot0;
 };
 
 /**
